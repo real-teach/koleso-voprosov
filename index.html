@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Колесо вопросов</title>
+<style>
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: radial-gradient(circle at top, #4b2c6f, #1a1028);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    margin: 18px 0 6px;
+    font-size: 26px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .wheel-container {
+    position: relative;
+    width: 90vmin;
+    max-width: 520px;
+    aspect-ratio: 1 / 1;
+    margin: 10px 0;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 50%;
+    box-shadow: 0 0 30px rgba(255,255,255,0.15), 0 0 80px rgba(180,0,255,0.25);
+  }
+
+  .pointer {
+    position: absolute;
+    top: -12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 16px solid transparent;
+    border-right: 16px solid transparent;
+    border-top: 30px solid #ffe066;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6));
+    z-index: 5;
+  }
+
+  .spin-btn {
+    margin-top: 10px;
+    padding: 14px 42px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #2b1b4d;
+    background: linear-gradient(135deg, #ffe066, #ffb700);
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #b57b00, 0 10px 20px rgba(0,0,0,0.4);
+    transition: transform 0.1s, box-shadow 0.1s;
+    user-select: none;
+  }
+
+  .spin-btn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #b57b00, 0 5px 12px rgba(0,0,0,0.4);
+  }
+
+  .spin-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .hint {
+    margin-top: 4px;
+    font-size: 14px;
+    opacity: 0.7;
+  }
+
+  .counter {
+    margin-top: 8px;
+    font-size: 14px;
+    opacity: 0.8;
+  }
+
+  /* Модальное окно */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 5, 20, 0.82);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    z-index: 100;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-overlay.show {
+    display: flex;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .modal {
+    background: linear-gradient(160deg, #ffffff, #f2e9ff);
+    color: #251443;
+    padding: 26px 26px 22px;
+    border-radius: 24px;
+    max-width: 980px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+    position: relative;
+    animation: popIn 0.3s cubic-bezier(.2,.9,.3,1.2);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* Двухколоночная раскладка */
+  .card-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    text-align: left;
+  }
+
+  .card-layout.hints-hidden {
+    grid-template-columns: 1fr;
+  }
+
+  .question-col {
+    text-align: center;
+  }
+
+  .question-line {
+    margin-bottom: 14px;
+  }
+
+  .question-zh {
+    font-size: 22px;
+    line-height: 1.35;
+    font-weight: 600;
+    color: #251443;
+  }
+
+  .question-py {
+    font-size: 15px;
+    line-height: 1.35;
+    color: #6b3fa0;
+    font-style: italic;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  .hints-col {
+    display: none;
+    background: #f7f2ff;
+    border: 1px solid #d9c7f7;
+    border-radius: 14px;
+    padding: 12px 14px;
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+
+  .hints-col.show {
+    display: block;
+    animation: fadeIn 0.25s ease;
+  }
+
+  .hints-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+
+  .hints-table:last-child {
+    margin-bottom: 0;
+  }
+
+  .hints-table th {
+    text-align: left;
+    font-size: 14px;
+    font-weight: 800;
+    color: #4b2c8a;
+    padding: 6px 8px;
+    border-bottom: 2px solid #cbb6ec;
+    background: #efe6ff;
+    border-radius: 6px 6px 0 0;
+  }
+
+  .hints-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #e4d8f7;
+    vertical-align: top;
+  }
+
+  .hints-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .hint-zh {
+    font-size: 15px;
+    line-height: 1.3;
+    color: #251443;
+    font-weight: 600;
+    width: 45%;
+  }
+
+  .hint-py {
+    font-size: 14px;
+    line-height: 1.3;
+    color: #6b3fa0;
+    font-weight: 700;
+    font-style: italic;
+    width: 55%;
+  }
+
+  .modal-buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 20px;
+  }
+
+  .btn {
+    padding: 12px 26px;
+    font-size: 16px;
+    font-weight: 700;
+    border: none;
+    border-radius: 40px;
+    cursor: pointer;
+  }
+
+  .btn-hints {
+    color: white;
+    background: linear-gradient(135deg, #2a9d8f, #21867a);
+    box-shadow: 0 4px 14px rgba(30, 140, 120, 0.4);
+  }
+
+  .btn-finish {
+    color: white;
+    background: linear-gradient(135deg, #8a3ffc, #5b21b6);
+    box-shadow: 0 4px 14px rgba(90, 30, 180, 0.5);
+  }
+
+  .btn-close {
+    color: #251443;
+    background: #e0d5f5;
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+
+  @media (max-width: 760px) {
+    .card-layout {
+      grid-template-columns: 1fr;
+    }
+    .hints-col {
+      max-height: 40vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+<h1>🎡 Колесо вопросов</h1>
+<div class="hint">Нажмите «Крутить колесо», чтобы узнать вопрос</div>
+<div class="counter" id="counter"></div>
+
+<div class="wheel-container">
+  <div class="pointer"></div>
+  <canvas id="wheel" width="1000" height="1000"></canvas>
+</div>
+
+<button class="spin-btn" id="spinBtn">Крутить колесо</button>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="card-layout hints-hidden" id="cardLayout">
+      <div class="question-col" id="questionContainer"></div>
+      <div class="hints-col" id="hintsPanel"></div>
+    </div>
+
+    <div class="modal-buttons">
+      <button class="btn btn-hints" id="hintsBtn">Подсказки</button>
+      <button class="btn btn-finish" id="finishBtn">Завершить</button>
+      <button class="btn btn-close" id="closeBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Знакомая лексика: { zh, py } — без русского перевода
+  // Новая лексика: { zh, py, ru } — с русским переводом в обычном шрифте
+  // Грамматика: { zh, py } — без русского перевода
+  const allQuestions = [
+    {
+      q: [
+        { zh: "你喜欢旅游吗？", py: "nǐ xǐhuān lǚyóu ma?" },
+        { zh: "你已经去过多少个国家了？", py: "nǐ yǐjīng qùguò duōshǎo gè guójiā le?" },
+        { zh: "请介绍一下，你去过了哪些国家？", py: "qǐng jièshào yīxià, nǐ qùguò le nǎxiē guójiā?" },
+        { zh: "为什么喜欢旅游？", py: "wèi shénme xǐhuān lǚyóu?" }
+      ],
+      hints: {
+        known: [
+          { zh: "喜欢", py: "xǐhuān" },
+          { zh: "漂亮", py: "piàoliang" },
+          { zh: "开心", py: "kāixīn" },
+          { zh: "新", py: "xīn" },
+          { zh: "感觉", py: "gǎnjué" },
+          { zh: "见面", py: "jiànmiàn" },
+          { zh: "文化", py: "wénhuà" },
+          { zh: "城市", py: "chéngshì" },
+          { zh: "好看", py: "hǎokàn" }
+        ],
+        new: [
+          { zh: "旅游", py: "lǚyóu", ru: "путешествовать" },
+          { zh: "轻松", py: "qīngsōng", ru: "расслабленный" },
+          { zh: "认识", py: "rènshi", ru: "знакомиться" },
+          { zh: "发现", py: "fāxiàn", ru: "обнаруживать" },
+          { zh: "获得新的机会", py: "huòdé xīn de jīhuì", ru: "получать новые возможности" },
+          { zh: "新的地方", py: "xīn de dìfang", ru: "новые места" },
+          { zh: "影响", py: "yǐngxiǎng", ru: "влиять" }
+        ],
+        grammar: [
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "已经。。。了", py: "yǐjīng... le" },
+          { zh: "过", py: "guò" },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "请说一说，你是一个什么样的人？", py: "qǐng shuō yī shuō, nǐ shì yī gè shénme yàng de rén?" },
+        { zh: "你喜欢什么样的人？", py: "nǐ xǐhuān shénme yàng de rén?" },
+        { zh: "你讨厌什么样的人？", py: "nǐ tǎoyàn shénme yàng de rén?" }
+      ],
+      hints: {
+        known: [
+          { zh: "漂亮", py: "piàoliang" },
+          { zh: "努力", py: "nǔlì" },
+          { zh: "开心", py: "kāixīn" },
+          { zh: "高兴", py: "gāoxìng" },
+          { zh: "骄傲", py: "jiāo'ào" },
+          { zh: "工作狂", py: "gōngzuòkuáng" },
+          { zh: "感觉", py: "gǎnjué" },
+          { zh: "可以的", py: "kěyǐ de" },
+          { zh: "有趣 / 有意思", py: "yǒuqù / yǒu yìsi" },
+          { zh: "面临挑战", py: "miànlín tiǎozhàn" },
+          { zh: "怕", py: "pà" },
+          { zh: "困难", py: "kùnnan" }
+        ],
+        new: [
+          { zh: "友好", py: "yǒuhǎo", ru: "дружелюбный" },
+          { zh: "幽默", py: "yōumò", ru: "с чувством юмора" },
+          { zh: "善良", py: "shànliáng", ru: "добрый" },
+          { zh: "说谎", py: "shuōhuǎng", ru: "лгать" }
+        ],
+        grammar: [
+          { zh: "是。。。的", py: "shì... de" },
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "很 / 非常", py: "hěn / fēicháng" },
+          { zh: "和。。。一样", py: "hé... yīyàng" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "你觉得，为什么其他人喜欢你？", py: "nǐ juéde, wèi shénme qítā rén xǐhuān nǐ?" }
+      ],
+      hints: {
+        known: [
+          { zh: "漂亮", py: "piàoliang" },
+          { zh: "努力", py: "nǔlì" },
+          { zh: "开心", py: "kāixīn" },
+          { zh: "高兴", py: "gāoxìng" },
+          { zh: "骄傲", py: "jiāo'ào" },
+          { zh: "工作狂", py: "gōngzuòkuáng" },
+          { zh: "感觉", py: "gǎnjué" },
+          { zh: "可以的", py: "kěyǐ de" },
+          { zh: "有趣 / 有意思", py: "yǒuqù / yǒu yìsi" }
+        ],
+        new: [
+          { zh: "友好", py: "yǒuhǎo", ru: "дружелюбный" },
+          { zh: "幽默", py: "yōumò", ru: "с чувством юмора" },
+          { zh: "善良", py: "shànliáng", ru: "добрый" },
+          { zh: "说谎", py: "shuōhuǎng", ru: "лгать" },
+          { zh: "面临挑战", py: "miànlín tiǎozhàn", ru: "сталкиваться с вызовами" },
+          { zh: "怕", py: "pà", ru: "бояться" },
+          { zh: "困难", py: "kùnnan", ru: "трудность" }
+        ],
+        grammar: [
+          { zh: "是。。。的", py: "shì... de" },
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "很 / 非常", py: "hěn / fēicháng" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "请介绍你的一个非常好的朋友。", py: "qǐng jièshào nǐ de yī gè fēicháng hǎo de péngyou." },
+        { zh: "他是什么样的人？", py: "tā shì shénme yàng de rén?" },
+        { zh: "他做什么工作？", py: "tā zuò shénme gōngzuò?" },
+        { zh: "他的爱好是什么？", py: "tā de àihào shì shénme?" }
+      ],
+      hints: {
+        known: [
+          { zh: "漂亮", py: "piàoliang" },
+          { zh: "努力", py: "nǔlì" },
+          { zh: "开心", py: "kāixīn" },
+          { zh: "高兴", py: "gāoxìng" },
+          { zh: "骄傲", py: "jiāo'ào" },
+          { zh: "工作狂", py: "gōngzuòkuáng" },
+          { zh: "感觉", py: "gǎnjué" },
+          { zh: "可以的", py: "kěyǐ de" },
+          { zh: "有趣 / 有意思", py: "yǒuqù / yǒu yìsi" },
+          { zh: "鼓励", py: "gǔlì" },
+          { zh: "保护", py: "bǎohù" },
+          { zh: "帮", py: "bāng" },
+          { zh: "功夫", py: "gōngfu" },
+          { zh: "体操", py: "tǐcāo" },
+          { zh: "生一个女儿", py: "shēng yī gè nǚ'ér" },
+          { zh: "做运动", py: "zuò yùndòng" }
+        ],
+        new: [
+          { zh: "友好", py: "yǒuhǎo", ru: "дружелюбный" },
+          { zh: "幽默", py: "yōumò", ru: "с чувством юмора" },
+          { zh: "善良", py: "shànliáng", ru: "добрый" },
+          { zh: "说谎", py: "shuōhuǎng", ru: "лгать" },
+          { zh: "面临挑战", py: "miànlín tiǎozhàn", ru: "сталкиваться с вызовами" },
+          { zh: "怕", py: "pà", ru: "бояться" },
+          { zh: "困难", py: "kùnnan", ru: "трудность" },
+          { zh: "性格", py: "xìnggé", ru: "характер" },
+          { zh: "对。。。感兴趣", py: "duì... gǎn xìngqù", ru: "интересоваться" }
+        ],
+        grammar: [
+          { zh: "是。。。的", py: "shì... de" },
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "很 / 非常", py: "hěn / fēicháng" },
+          { zh: "和。。。一样", py: "hé... yīyàng" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "请介绍你的一个最喜欢的爱好。", py: "qǐng jièshào nǐ de yī gè zuì xǐhuān de àihào." },
+        { zh: "为什么你喜欢这个爱好？", py: "wèi shénme nǐ xǐhuān zhège àihào?" }
+      ],
+      hints: {
+        known: [
+          { zh: "练功服", py: "liàngōngfú" },
+          { zh: "学习语言", py: "xuéxí yǔyán" },
+          { zh: "学习中文", py: "xuéxí zhōngwén" },
+          { zh: "做体操", py: "zuò tǐcāo" },
+          { zh: "做气功", py: "zuò qìgōng" },
+          { zh: "做运动", py: "zuò yùndòng" },
+          { zh: "听音乐", py: "tīng yīnyuè" }
+        ],
+        new: [
+          { zh: "拍照", py: "pāizhào", ru: "фотографировать" },
+          { zh: "录视频", py: "lù shìpín", ru: "записывать видео" },
+          { zh: "对。。。感兴趣", py: "duì... gǎn xìngqù", ru: "интересоваться" },
+          { zh: "轻松", py: "qīngsōng", ru: "расслабленный" },
+          { zh: "给我力量 / 自信", py: "gěi wǒ lìliàng / zìxìn", ru: "даёт силу / уверенность" }
+        ],
+        grammar: [
+          { zh: "是。。。的", py: "shì... de" },
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "最", py: "zuì" },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "很 / 非常", py: "hěn / fēicháng" },
+          { zh: "一边。。。一边", py: "yībiān... yībiān" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "为什么你喜欢拳击/功夫/气功/学习中文/体操？", py: "wèi shénme nǐ xǐhuān quánjī / gōngfu / qìgōng / xuéxí zhōngwén / tǐcāo?" }
+      ],
+      hints: {
+        known: [
+          { zh: "练功服", py: "liàngōngfú" },
+          { zh: "做拳击", py: "zuò quánjī" },
+          { zh: "学习语言", py: "xuéxí yǔyán" },
+          { zh: "学习中文", py: "xuéxí zhōngwén" },
+          { zh: "做体操", py: "zuò tǐcāo" },
+          { zh: "做气功", py: "zuò qìgōng" },
+          { zh: "做运动", py: "zuò yùndòng" },
+          { zh: "听音乐", py: "tīng yīnyuè" }
+        ],
+        new: [
+          { zh: "拍照", py: "pāizhào", ru: "фотографировать" },
+          { zh: "录视频", py: "lù shìpín", ru: "записывать видео" },
+          { zh: "对。。。感兴趣", py: "duì... gǎn xìngqù", ru: "интересоваться" },
+          { zh: "轻松", py: "qīngsōng", ru: "расслабленный" }
+        ],
+        grammar: [
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "很 / 非常", py: "hěn / fēicháng" },
+          { zh: "一边。。。一边", py: "yībiān... yībiān" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "如果你遇到帅男生，你就说什么？", py: "rúguǒ nǐ yùdào shuài nánshēng, nǐ jiù shuō shénme?" }
+      ],
+      hints: {
+        known: [],
+        new: [
+          { zh: "遇到", py: "yùdào", ru: "встретить" },
+          { zh: "帅男生", py: "shuài nánshēng", ru: "красивый парень" }
+        ],
+        grammar: [
+          { zh: "如果。。。，就。。。", py: "rúguǒ..., jiù..." }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "你最喜欢的饮料是哪个？", py: "nǐ zuì xǐhuān de yǐnliào shì nǎge?" }
+      ],
+      hints: {
+        known: [],
+        new: [
+          { zh: "饮料", py: "yǐnliào", ru: "напиток" }
+        ],
+        grammar: [
+          { zh: "最", py: "zuì" },
+          { zh: "是。。。的", py: "shì... de" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "你为什么学习中文？", py: "nǐ wèi shénme xuéxí zhōngwén?" }
+      ],
+      hints: {
+        known: [
+          { zh: "聊天", py: "liáotiān" },
+          { zh: "说", py: "shuō" },
+          { zh: "去中国", py: "qù Zhōngguó" }
+        ],
+        new: [
+          { zh: "旅游", py: "lǚyóu", ru: "путешествовать" },
+          { zh: "轻松", py: "qīngsōng", ru: "расслабленный" },
+          { zh: "开阔眼界", py: "kāikuò yǎnjiè", ru: "расширять кругозор" }
+        ],
+        grammar: [
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "你是几月几号到伊斯坦布尔来的？", py: "nǐ shì jǐ yuè jǐ hào dào Yīsītǎnbù'ěr lái de?" },
+        { zh: "你是怎么来的？", py: "nǐ shì zěnme lái de?" },
+        { zh: "从莫斯科到伊斯坦布尔要多长时间？", py: "cóng Mòsīkē dào Yīsītǎnbù'ěr yào duō cháng shíjiān?" }
+      ],
+      hints: {
+        known: [],
+        new: [
+          { zh: "几月几号", py: "jǐ yuè jǐ hào", ru: "какое число" },
+          { zh: "多长时间", py: "duō cháng shíjiān", ru: "сколько времени" }
+        ],
+        grammar: [
+          { zh: "是。。。的", py: "shì... de" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "在伊斯坦布尔你做什么？", py: "zài Yīsītǎnbù'ěr nǐ zuò shénme?" }
+      ],
+      hints: {
+        known: [
+          { zh: "练功服", py: "liàngōngfú" },
+          { zh: "做拳击", py: "zuò quánjī" },
+          { zh: "跳舞", py: "tiàowǔ" },
+          { zh: "做气功", py: "zuò qìgōng" },
+          { zh: "做运动", py: "zuò yùndòng" },
+          { zh: "去做客", py: "qù zuòkè" },
+          { zh: "感觉像在自己家一样", py: "gǎnjué xiàng zài zìjǐ jiā yīyàng" }
+        ],
+        new: [],
+        grammar: [
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "一边。。。一边", py: "yībiān... yībiān" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "你来到一个新城市的时候，你最想去哪里？", py: "nǐ lái dào yī gè xīn chéngshì de shíhòu, nǐ zuì xiǎng qù nǎlǐ?" }
+      ],
+      hints: {
+        known: [
+          { zh: "美术馆", py: "měishùguǎn" },
+          { zh: "图书馆", py: "túshūguǎn" },
+          { zh: "购物中心", py: "gòuwù zhōngxīn" },
+          { zh: "博物馆", py: "bówùguǎn" },
+          { zh: "动物馆", py: "dòngwùguǎn" },
+          { zh: "饭馆", py: "fànguǎn" }
+        ],
+        new: [
+          { zh: "吃土耳其菜", py: "chī Tǔ'ěrqí cài", ru: "есть турецкую кухню" },
+          { zh: "参加活动", py: "cānjiā huódòng", ru: "участвовать в мероприятиях" },
+          { zh: "参观", py: "cānguān", ru: "посещать" }
+        ],
+        grammar: [
+          { zh: "让我。。。", py: "ràng wǒ..." },
+          { zh: "因为。。。，所以。。。", py: "yīnwèi..., suǒyǐ..." },
+          { zh: "的时候", py: "de shíhòu" },
+          { zh: "一边。。。一边", py: "yībiān... yībiān" }
+        ]
+      }
+    },
+    {
+      q: [
+        { zh: "如果你有机会再去中国，你想去哪个城市？", py: "rúguǒ nǐ yǒu jīhuì zài qù Zhōngguó, nǐ xiǎng qù nǎge chéngshì?" },
+        { zh: "在那儿想做什么？", py: "zài nàr xiǎng zuò shénme?" }
+      ],
+      hints: {
+        known: [],
+        new: [
+          { zh: "体验中国的生活方式 / 文化", py: "tǐyàn Zhōngguó de shēnghuó fāngshì / wénhuà", ru: "испытать китайский образ жизни / культуру" }
+        ],
+        grammar: [
+          { zh: "如果。。。，就。。。", py: "rúguǒ..., jiù..." }
+        ]
+      }
+    }
+  ];
+
+  const colors = [
+    "#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c",
+    "#38d9a9", "#4dabf7", "#748ffc", "#b197fc",
+    "#f783ac", "#ff8787", "#a9e34b", "#66d9e8", "#e599f7"
+  ];
+
+  const canvas = document.getElementById("wheel");
+  const ctx = canvas.getContext("2d");
+  const spinBtn = document.getElementById("spinBtn");
+  const modalOverlay = document.getElementById("modalOverlay");
+  const cardLayout = document.getElementById("cardLayout");
+  const questionContainer = document.getElementById("questionContainer");
+  const hintsPanel = document.getElementById("hintsPanel");
+  const hintsBtn = document.getElementById("hintsBtn");
+  const finishBtn = document.getElementById("finishBtn");
+  const closeBtn = document.getElementById("closeBtn");
+  const counter = document.getElementById("counter");
+
+  const size = canvas.width;
+  const center = size / 2;
+  const radius = size / 2 - 10;
+
+  let activeQuestions = allQuestions.map((item, idx) => ({ ...item, originalIndex: idx }));
+  let currentRotation = 0;
+  let isSpinning = false;
+  let currentQuestionIndex = -1;
+
+  function getSliceAngle() {
+    return (2 * Math.PI) / activeQuestions.length;
+  }
+
+  function drawWheel() {
+    ctx.clearRect(0, 0, size, size);
+
+    if (activeQuestions.length === 0) {
+      ctx.fillStyle = "#3b2566";
+      ctx.beginPath();
+      ctx.arc(center, center, radius, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "#ffe066";
+      ctx.font = "bold 48px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Все вопросы пройдены!", center, center);
+      return;
+    }
+
+    const sliceAngle = getSliceAngle();
+
+    ctx.beginPath();
+    ctx.arc(center, center, radius + 6, 0, 2 * Math.PI);
+    ctx.fillStyle = "#ffe066";
+    ctx.fill();
+
+    for (let i = 0; i < activeQuestions.length; i++) {
+      const startAngle = i * sliceAngle + currentRotation;
+      const endAngle = startAngle + sliceAngle;
+
+      ctx.beginPath();
+      ctx.moveTo(center, center);
+      ctx.arc(center, center, radius, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = colors[activeQuestions[i].originalIndex % colors.length];
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(center, center);
+      ctx.rotate(startAngle + sliceAngle / 2);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 42px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "rgba(30, 15, 50, 0.85)";
+      ctx.fillText(activeQuestions[i].originalIndex + 1, radius - 26, 0);
+      ctx.restore();
+    }
+
+    ctx.beginPath();
+    ctx.arc(center, center, 64, 0, 2 * Math.PI);
+    ctx.fillStyle = "#2b1b4d";
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#ffe066";
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffe066";
+    ctx.font = "bold 36px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("?", center, center + 2);
+  }
+
+  function updateCounter() {
+    counter.textContent = `Осталось вопросов: ${activeQuestions.length} из ${allQuestions.length}`;
+  }
+
+  function spin() {
+    if (isSpinning || activeQuestions.length === 0) return;
+    isSpinning = true;
+    spinBtn.disabled = true;
+
+    const spins = 5 + Math.random() * 3;
+    const randomAngle = Math.random() * 2 * Math.PI;
+    const totalRotation = spins * 2 * Math.PI + randomAngle;
+
+    const startRotation = currentRotation;
+    const duration = 4200;
+    const startTime = performance.now();
+
+    function animate(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      currentRotation = startRotation + totalRotation * eased;
+      drawWheel();
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        currentRotation %= 2 * Math.PI;
+        drawWheel();
+        showResult();
+      }
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  function showResult() {
+    const sliceAngle = getSliceAngle();
+    const pointerAngle = (-Math.PI / 2 - currentRotation) % (2 * Math.PI);
+    const normalized = (pointerAngle + 2 * Math.PI) % (2 * Math.PI);
+    const index = Math.floor(normalized / sliceAngle) % activeQuestions.length;
+
+    currentQuestionIndex = index;
+    const qObj = activeQuestions[index];
+
+    questionContainer.innerHTML = "";
+    qObj.q.forEach(line => {
+      const wrap = document.createElement("div");
+      wrap.className = "question-line";
+
+      const zh = document.createElement("div");
+      zh.className = "question-zh";
+      zh.textContent = line.zh;
+
+      const py = document.createElement("div");
+      py.className = "question-py";
+      py.textContent = line.py;
+
+      wrap.appendChild(zh);
+      wrap.appendChild(py);
+      questionContainer.appendChild(wrap);
+    });
+
+    hintsPanel.classList.remove("show");
+    hintsPanel.innerHTML = "";
+    cardLayout.classList.add("hints-hidden");
+
+    modalOverlay.classList.add("show");
+  }
+
+  function renderHints(qObj) {
+    const hints = qObj.hints || { known: [], new: [], grammar: [] };
+    hintsPanel.innerHTML = "";
+
+    const sections = [
+      { key: "known", title: "1) Знакомая лексика" },
+      { key: "new", title: "2) Новая лексика" },
+      { key: "grammar", title: "3) Грамматика" }
+    ];
+
+    sections.forEach(sec => {
+      const items = hints[sec.key] || [];
+
+      const table = document.createElement("table");
+      table.className = "hints-table";
+
+      const th = document.createElement("th");
+      th.colSpan = 2;
+      th.textContent = sec.title;
+      const headRow = document.createElement("tr");
+      headRow.appendChild(th);
+      table.appendChild(headRow);
+
+      if (items.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 2;
+        td.textContent = "—";
+        tr.appendChild(td);
+        table.appendChild(tr);
+      } else {
+        items.forEach(item => {
+          const tr = document.createElement("tr");
+
+          const tdZh = document.createElement("td");
+          tdZh.className = "hint-zh";
+          tdZh.textContent = item.zh;
+
+          const tdPy = document.createElement("td");
+          tdPy.className = "hint-py";
+          // Пиньинь жирный; русский (если есть, только в новой лексике) — обычным шрифтом
+          tdPy.innerHTML = `<span style="font-weight:700;">${item.py}</span>` +
+            (item.ru ? ` <span style="font-weight:400; font-style:normal; color:#4a3a6a;">— ${item.ru}</span>` : "");
+
+          tr.appendChild(tdZh);
+          tr.appendChild(tdPy);
+          table.appendChild(tr);
+        });
+      }
+
+      hintsPanel.appendChild(table);
+    });
+  }
+
+  function toggleHints() {
+    if (currentQuestionIndex < 0) return;
+    const qObj = activeQuestions[currentQuestionIndex];
+
+    if (hintsPanel.classList.contains("show")) {
+      hintsPanel.classList.remove("show");
+      cardLayout.classList.add("hints-hidden");
+    } else {
+      renderHints(qObj);
+      hintsPanel.classList.add("show");
+      cardLayout.classList.remove("hints-hidden");
+    }
+  }
+
+  function finishQuestion() {
+    if (currentQuestionIndex < 0) return;
+    activeQuestions.splice(currentQuestionIndex, 1);
+    currentQuestionIndex = -1;
+
+    modalOverlay.classList.remove("show");
+    isSpinning = false;
+    spinBtn.disabled = activeQuestions.length === 0;
+    updateCounter();
+    drawWheel();
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove("show");
+    isSpinning = false;
+    spinBtn.disabled = activeQuestions.length === 0;
+  }
+
+  spinBtn.addEventListener("click", spin);
+  hintsBtn.addEventListener("click", toggleHints);
+  finishBtn.addEventListener("click", finishQuestion);
+  closeBtn.addEventListener("click", closeModal);
+  modalOverlay.addEventListener("click", (e) => {
+    if (e.target === modalOverlay) closeModal();
+  });
+  canvas.addEventListener("click", spin);
+
+  updateCounter();
+  drawWheel();
+</script>
+</body>
+</html>
